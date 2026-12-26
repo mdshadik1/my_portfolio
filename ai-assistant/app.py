@@ -5,11 +5,14 @@ Built with Python, Streamlit, and the Google Gemini API (google-genai SDK).
 
 import base64
 import os
+import sys
 from pathlib import Path
 import streamlit as st
 from dotenv import load_dotenv
-from google import genai
-from google.genai import errors as genai_errors
+
+APP_DIR = Path(__file__).parent
+if str(APP_DIR) not in sys.path:
+    sys.path.insert(0, str(APP_DIR))
 
 from portfolio_knowledge import (
     PORTFOLIO_DATA,
@@ -36,6 +39,7 @@ MAX_INPUT_CHARS = 1500
 PROFILE_IMAGE_PATH = Path(__file__).parent / "assets" / "profile.jpg"
 
 
+@st.cache_data(show_spinner=False)
 def get_profile_image_data_uri() -> str:
     """Return base64 data URI for the profile image if present."""
     if not PROFILE_IMAGE_PATH.exists():
@@ -191,6 +195,8 @@ def get_gemini_config() -> tuple[str, str]:
 
 def generate_ai_response(user_prompt: str, api_key: str, model_name: str) -> str:
     """Call Google Gemini Interactions API with portfolio knowledge and conversation state."""
+    from google import genai
+
     client = genai.Client(api_key=api_key)
     knowledge_context = build_knowledge_context()
 
@@ -238,23 +244,26 @@ def handle_user_query(prompt: str, api_key: str, model_name: str) -> None:
         with st.spinner("Thinking..."):
             try:
                 reply = generate_ai_response(cleaned, api_key, model_name)
-            except genai_errors.APIError as err:
-                status = getattr(err, "code", None)
-                if status == 429:
-                    reply = (
-                        "I'm currently receiving too many requests (rate limit reached). "
-                        "Please wait a moment and try again."
-                    )
+            except Exception as err:
+                from google.genai import errors as genai_errors
+
+                if isinstance(err, genai_errors.APIError):
+                    status = getattr(err, "code", None)
+                    if status == 429:
+                        reply = (
+                            "I'm currently receiving too many requests (rate limit reached). "
+                            "Please wait a moment and try again."
+                        )
+                    else:
+                        reply = (
+                            f"I encountered a Gemini API error ({status or 'unknown'}). "
+                            "Please check your API configuration or try again shortly."
+                        )
                 else:
                     reply = (
-                        f"I encountered a Gemini API error ({status or 'unknown'}). "
-                        "Please check your API configuration or try again shortly."
+                        "I ran into a temporary connection issue while reaching Gemini. "
+                        "Please try again in a moment."
                     )
-            except Exception:
-                reply = (
-                    "I ran into a temporary connection issue while reaching Gemini. "
-                    "Please try again in a moment."
-                )
 
         st.markdown(reply)
         st.session_state.messages.append({"role": "assistant", "content": reply})
