@@ -13,8 +13,6 @@ from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 from dotenv import load_dotenv
-from google import genai
-from google.genai import errors as genai_errors
 
 ROOT_DIR = Path(__file__).parent
 AI_ASSISTANT_DIR = ROOT_DIR / "ai-assistant"
@@ -65,13 +63,20 @@ def get_profile_image_path() -> Path | None:
     return None
 
 
+@st.cache_data(show_spinner=False)
 def get_profile_image_data_uri() -> str:
-    """Return base64 data URI for the profile image if available."""
+    """Return cached base64 data URI for the profile image if available."""
     img_path = get_profile_image_path()
     if not img_path:
         return ""
     encoded = base64.b64encode(img_path.read_bytes()).decode("ascii")
     return f"data:image/jpeg;base64,{encoded}"
+
+
+@st.cache_data(show_spinner=False)
+def get_cached_portfolio_html(profile_data_uri: str) -> str:
+    """Cache rendered portfolio HTML across Streamlit reruns."""
+    return build_portfolio_html(PORTFOLIO_DATA, profile_data_uri)
 
 
 def get_resume_path() -> Path | None:
@@ -105,6 +110,8 @@ def get_gemini_config() -> tuple[str, str]:
 
 def generate_ai_response(user_prompt: str, api_key: str, model_name: str) -> str:
     """Call Google Gemini Interactions API with portfolio knowledge and conversation state."""
+    from google import genai
+
     client = genai.Client(api_key=api_key)
     knowledge_context = build_knowledge_context()
     full_system_instruction = f"{SYSTEM_INSTRUCTION}\n\n{knowledge_context}"
@@ -147,14 +154,17 @@ def handle_user_query(prompt: str, api_key: str, model_name: str) -> None:
         with st.spinner("Thinking..."):
             try:
                 reply = generate_ai_response(cleaned, api_key, model_name)
-            except genai_errors.APIError as err:
-                status = getattr(err, "code", None)
-                if status == 429:
-                    reply = "Rate limit reached. Please wait a moment and try again."
+            except Exception as err:
+                from google.genai import errors as genai_errors
+
+                if isinstance(err, genai_errors.APIError):
+                    status = getattr(err, "code", None)
+                    if status == 429:
+                        reply = "Rate limit reached. Please wait a moment and try again."
+                    else:
+                        reply = f"Gemini API error ({status or 'unknown'}). Please check your API key or try again."
                 else:
-                    reply = f"Gemini API error ({status or 'unknown'}). Please check your API key or try again."
-            except Exception:
-                reply = "Temporary connection issue while reaching Gemini. Please try again shortly."
+                    reply = "Temporary connection issue while reaching Gemini. Please try again shortly."
 
         st.markdown(reply)
         st.session_state.messages.append({"role": "assistant", "content": reply})
@@ -378,8 +388,8 @@ def main() -> None:
             )
 
     if is_portfolio:
-        portfolio_html = build_portfolio_html(PORTFOLIO_DATA, profile_data_uri)
-        components.html(portfolio_html, height=4200, scrolling=True)
+        portfolio_html = get_cached_portfolio_html(profile_data_uri)
+        components.html(portfolio_html, height=4000, scrolling=True)
     else:
         render_ai_view(profile_data_uri, api_key, model_name)
 

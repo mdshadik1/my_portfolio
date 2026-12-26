@@ -161,23 +161,16 @@ def build_portfolio_html(portfolio_data: dict, profile_data_uri: str) -> str:
     transition: opacity 0.3s ease;
   }}
 
-  /* Floating Glowing Orbs */
+  /* Floating Glowing Orbs — static lightweight radial gradients (zero blur repaint cost) */
   .orb {{
     position: absolute;
     border-radius: 50%;
-    filter: blur(110px);
     pointer-events: none;
     z-index: 0;
-    animation: orbFloat 11s ease-in-out infinite alternate;
   }}
-  .orb-1 {{ width: 420px; height: 420px; top: -60px; left: -90px; background: rgba(168, 85, 247, 0.28); }}
-  .orb-2 {{ width: 380px; height: 380px; top: 180px; right: -80px; background: rgba(34, 211, 238, 0.22); animation-delay: -4s; }}
-  .orb-3 {{ width: 340px; height: 340px; bottom: 160px; left: 25%; background: rgba(236, 72, 153, 0.18); animation-delay: -7s; }}
-
-  @keyframes orbFloat {{
-    0% {{ transform: translate3d(0, 0, 0) scale(1); }}
-    100% {{ transform: translate3d(28px, -24px, 0) scale(1.08); }}
-  }}
+  .orb-1 {{ width: 520px; height: 520px; top: -120px; left: -120px; background: radial-gradient(circle, rgba(168, 85, 247, 0.24) 0%, transparent 70%); }}
+  .orb-2 {{ width: 480px; height: 480px; top: 140px; right: -120px; background: radial-gradient(circle, rgba(34, 211, 238, 0.18) 0%, transparent 70%); }}
+  .orb-3 {{ width: 440px; height: 440px; bottom: 120px; left: 22%; background: radial-gradient(circle, rgba(236, 72, 153, 0.14) 0%, transparent 70%); }}
 
   /* Sticky Interactive Navbar */
   .navbar {{
@@ -487,17 +480,16 @@ def build_portfolio_html(portfolio_data: dict, profile_data_uri: str) -> str:
     margin-bottom: 2.25rem;
   }}
 
-  /* Interactive Moving-Glow Glass Cards */
+  /* Interactive Moving-Glow Glass Cards (no per-card backdrop-filter for 60fps scroll) */
   .glow-card {{
     position: relative;
     overflow: hidden;
-    background: linear-gradient(145deg, rgba(19, 24, 52, 0.82), rgba(14, 12, 38, 0.76));
-    backdrop-filter: blur(18px);
+    background: linear-gradient(145deg, rgba(19, 24, 52, 0.92), rgba(14, 12, 38, 0.90));
     border: 1px solid rgba(168, 85, 247, 0.24);
     border-radius: 20px;
     padding: 1.65rem;
-    box-shadow: 0 14px 36px -16px rgba(0, 0, 0, 0.65);
-    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease, box-shadow 0.3s ease;
+    box-shadow: 0 12px 30px -14px rgba(0, 0, 0, 0.6);
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
   }}
   .glow-card::before {{
     content: "";
@@ -989,11 +981,19 @@ def build_portfolio_html(portfolio_data: dict, profile_data_uri: str) -> str:
   <script>
     document.getElementById('yr').textContent = {year_js};
 
-    // 1. Mouse-Following Spotlight
-    const spotlight = document.getElementById('cursor-spotlight');
+    // 1. Mouse-Following Spotlight (rAF-throttled)
+    let rafSpotlight = 0;
+    let lastX = 0, lastY = 0;
     document.addEventListener('pointermove', (e) => {{
-      document.documentElement.style.setProperty('--mx', e.clientX + 'px');
-      document.documentElement.style.setProperty('--my', e.clientY + 'px');
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (!rafSpotlight) {{
+        rafSpotlight = requestAnimationFrame(() => {{
+          document.documentElement.style.setProperty('--mx', lastX + 'px');
+          document.documentElement.style.setProperty('--my', lastY + 'px');
+          rafSpotlight = 0;
+        }});
+      }}
     }}, {{ passive: true }});
 
     // 2. Moving Glow Inside Project / Skill / Glass Cards
@@ -1009,8 +1009,8 @@ def build_portfolio_html(portfolio_data: dict, profile_data_uri: str) -> str:
     document.querySelectorAll('.magnetic-btn').forEach((btn) => {{
       btn.addEventListener('pointermove', (e) => {{
         const r = btn.getBoundingClientRect();
-        const dx = (e.clientX - (r.left + r.width / 2)) * 0.16;
-        const dy = (e.clientY - (r.top + r.height / 2)) * 0.16;
+        const dx = (e.clientX - (r.left + r.width / 2)) * 0.14;
+        const dy = (e.clientY - (r.top + r.height / 2)) * 0.14;
         btn.style.transform = `translate3d(${{dx}}px, ${{dy}}px, 0)`;
       }});
       btn.addEventListener('pointerleave', () => {{
@@ -1026,20 +1026,21 @@ def build_portfolio_html(portfolio_data: dict, profile_data_uri: str) -> str:
           observer.unobserve(entry.target);
         }}
       }});
-    }}, {{ threshold: 0.12 }});
+    }}, {{ threshold: 0.08 }});
     document.querySelectorAll('.reveal').forEach((el) => observer.observe(el));
 
-    // 5. Lightweight Particle Network Canvas in Hero
+    // 5. Lightweight Particle Network Canvas (pauses when Hero is off-screen)
     const canvas = document.getElementById('particle-canvas');
     if (canvas && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {{
       const ctx = canvas.getContext('2d');
-      let w = 0, h = 0;
-      const pts = Array.from({{ length: 34 }}, () => ({{
+      let w = 0, h = 0, active = true, rafId = 0;
+      const maxDistSq = 125 * 125;
+      const pts = Array.from({{ length: 22 }}, () => ({{
         x: Math.random(),
         y: Math.random(),
-        vx: (Math.random() - 0.5) * 0.0005,
-        vy: (Math.random() - 0.5) * 0.0005,
-        r: Math.random() * 1.8 + 0.8,
+        vx: (Math.random() - 0.5) * 0.00045,
+        vy: (Math.random() - 0.5) * 0.00045,
+        r: Math.random() * 1.6 + 0.8,
         c: Math.random() > 0.5 ? '#22D3EE' : '#A855F7',
       }}));
       const resize = () => {{
@@ -1049,6 +1050,7 @@ def build_portfolio_html(portfolio_data: dict, profile_data_uri: str) -> str:
       resize();
       window.addEventListener('resize', resize, {{ passive: true }});
       const draw = () => {{
+        if (!active) return;
         ctx.clearRect(0, 0, w, h);
         for (let i = 0; i < pts.length; i++) {{
           const p = pts[i];
@@ -1063,36 +1065,48 @@ def build_portfolio_html(portfolio_data: dict, profile_data_uri: str) -> str:
           for (let j = i + 1; j < pts.length; j++) {{
             const q = pts[j];
             const dx = px - q.x * w, dy = py - q.y * h;
-            const dist = Math.hypot(dx, dy);
-            if (dist < 130) {{
+            const distSq = dx * dx + dy * dy;
+            if (distSq < maxDistSq) {{
               ctx.beginPath();
               ctx.moveTo(px, py);
               ctx.lineTo(q.x * w, q.y * h);
               ctx.strokeStyle = 'rgba(139, 92, 246, 0.22)';
-              ctx.globalAlpha = 1 - dist / 130;
+              ctx.globalAlpha = 1 - distSq / maxDistSq;
               ctx.lineWidth = 0.8;
               ctx.stroke();
             }}
           }}
         }}
-        requestAnimationFrame(draw);
+        rafId = requestAnimationFrame(draw);
       }};
-      requestAnimationFrame(draw);
+      new IntersectionObserver((entries) => {{
+        const vis = entries[0].isIntersecting;
+        if (vis && !active) {{
+          active = true;
+          rafId = requestAnimationFrame(draw);
+        }} else if (!vis) {{
+          active = false;
+          cancelAnimationFrame(rafId);
+        }}
+      }}).observe(canvas);
+      rafId = requestAnimationFrame(draw);
     }}
 
-    // 6. Auto-fit Streamlit iframe height to content
+    // 6. Debounced Streamlit iframe height sync
+    let heightTimer = 0;
     const syncHeight = () => {{
-      try {{
-        if (window.frameElement) {{
-          window.frameElement.style.height = document.documentElement.scrollHeight + 'px';
-        }}
-      }} catch (e) {{}}
+      clearTimeout(heightTimer);
+      heightTimer = setTimeout(() => {{
+        try {{
+          if (window.frameElement) {{
+            window.frameElement.style.height = document.documentElement.scrollHeight + 'px';
+          }}
+        }} catch (e) {{}}
+      }}, 80);
     }};
-    if ('ResizeObserver' in window) {{
-      new ResizeObserver(syncHeight).observe(document.body);
-    }}
     window.addEventListener('load', syncHeight);
-    setTimeout(syncHeight, 250);
+    window.addEventListener('resize', syncHeight, {{ passive: true }});
+    syncHeight();
   </script>
 </body>
 </html>
