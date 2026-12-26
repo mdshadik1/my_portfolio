@@ -10,6 +10,7 @@ Fast, interactive personal portfolio for **Mohammad Shadik** (*Data Analyst | AI
 
 ## Quick Links
 
+- **Live Portfolio (Vercel):** [my-portfolio-ppnp96u0j-mdshadik1.vercel.app](https://my-portfolio-ppnp96u0j-mdshadik1.vercel.app)
 - **GitHub Repository:** [github.com/mdshadik1/my_portfolio](https://github.com/mdshadik1/my_portfolio)
 - **GitHub Profile:** [github.com/mdshadik1](https://github.com/mdshadik1)
 - **LinkedIn:** [linkedin.com/in/mohammad-shadik-178281278](https://www.linkedin.com/in/mohammad-shadik-178281278)
